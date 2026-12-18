@@ -74,9 +74,13 @@
 
 <script>
 const APPLICATION_ID = {{ application_id|tojson }};
+const CANDIDATE_DASHBOARD_URL = {{ url_for('candidate_dashboard')|tojson }};
+const TRANSCRIPT_STORAGE_KEY = `interview-transcript:${APPLICATION_ID}`;
 let isComplete = false;
 let interviewStarted = false;
 let ws = null;
+let localTranscript = [];
+let localPendingTurn = { answer: '', next_question: '' };
 let micEnabled = true;
 let cameraEnabled = true;
 let mediaStream = null;
@@ -96,6 +100,7 @@ const canvas = document.getElementById('frameCanvas');
 
 async function initializeInterview() {
     try {
+        loadLocalTranscript();
         mediaStream = await navigator.mediaDevices.getUserMedia({
             video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' },
             audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
@@ -119,7 +124,7 @@ async function initializeInterview() {
 
         ws.send(JSON.stringify({
             type: 'text',
-            text: '[SYSTEM NOTE: Begin the interview now. Introduce yourself briefly, greet the candidate, and ask the first focused technical question for this role.]'
+            text: '[Start: greet briefly and ask one focused technical question for this role.]'
         }));
         setInterval(captureAndAnalyzeEmotion, 5000);
         captureAndAnalyzeEmotion();
@@ -134,11 +139,47 @@ async function initializeInterview() {
     }
 }
 
+function loadLocalTranscript() {
+    const stored = localStorage.getItem(TRANSCRIPT_STORAGE_KEY);
+    if (!stored) return;
+    try {
+        const parsed = JSON.parse(stored);
+        if (Array.isArray(parsed)) {
+            localTranscript = parsed;
+        } else if (parsed && Array.isArray(parsed.turns) && parsed.pending) {
+            localTranscript = parsed.turns;
+            localPendingTurn = {
+                answer: String(parsed.pending.answer || ''),
+                next_question: String(parsed.pending.next_question || '')
+            };
+        } else {
+            throw new Error('Stored transcript has an invalid format.');
+        }
+    } catch (error) {
+        console.error('Could not read the locally saved interview transcript.', error);
+        localStorage.removeItem(TRANSCRIPT_STORAGE_KEY);
+        showToast('The locally saved transcript was unreadable and has been cleared.', 'error');
+    }
+}
+
+function saveLocalTranscript() {
+    try {
+        localStorage.setItem(TRANSCRIPT_STORAGE_KEY, JSON.stringify({
+            turns: localTranscript,
+            pending: localPendingTurn
+        }));
+    } catch (error) {
+        console.error('Could not save the interview transcript locally.', error);
+        showToast('This transcript update could not be saved in browser storage.', 'error');
+    }
+}
+
 function connectLiveSocket() {
     return new Promise((resolve, reject) => {
         const host = window.location.hostname || '127.0.0.1';
         const wsHost = host === 'localhost' ? '127.0.0.1' : host;
-        const socket = new WebSocket(`ws://${wsHost}:5001/?application_id=${APPLICATION_ID}`);
+        const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const socket = new WebSocket(`${wsProtocol}//${wsHost}:5001/?application_id=${APPLICATION_ID}`);
         socket.binaryType = 'arraybuffer';
         socket.onopen = () => resolve(socket);
         socket.onerror = () => reject(new Error('Could not connect to the Gemini Live session.'));
@@ -185,12 +226,28 @@ function handleSocketMessage(event) {
         }
     } else if (message.type === 'input_transcript') {
         appendTranscript('You · Candidate', message.text, false);
+        localPendingTurn.answer += message.text;
+        saveLocalTranscript();
     } else if (message.type === 'output_transcript') {
         appendTranscript('Elena · AI', message.text, true);
         lastQuestion = message.text.trim();
+        localPendingTurn.next_question += message.text;
+        saveLocalTranscript();
     } else if (message.type === 'interrupted') {
         resetAudioPlayback();
+    } else if (message.type === 'persistence_error') {
+        document.getElementById('caption-status').textContent = message.message;
+        showToast(message.message, 'error');
+    } else if (message.type === 'server_error') {
+        document.getElementById('ai-status').textContent = 'Connection issue';
+        document.getElementById('caption-status').textContent = message.message;
+        showToast(message.message, 'error');
     } else if (message.type === 'turn_complete') {
+        if (message.transcript_entry) {
+            localTranscript.push(message.transcript_entry);
+        }
+        localPendingTurn = { answer: '', next_question: '' };
+        saveLocalTranscript();
         activeAiBubble = null;
         activeUserBubble = null;
         aiTurnFinished = true;
@@ -312,9 +369,10 @@ function handleCompletion() {
     document.getElementById('turn-indicator').textContent = 'Interview complete';
     document.getElementById('session-dot').className = 'h-2 w-2 rounded-full bg-emerald-500';
     document.getElementById('ai-status').textContent = 'Interview completed';
-    document.getElementById('caption-status').textContent = 'Your scorecard has been submitted';
+    document.getElementById('caption-status').textContent = 'Redirecting to your dashboard...';
     document.getElementById('floating-controls').classList.add('hidden');
     showToast('Interview complete. Your scorecard has been submitted.', 'success');
+    setTimeout(() => window.location.assign(CANDIDATE_DASHBOARD_URL), 3000);
 }
 
 function endInterview() {

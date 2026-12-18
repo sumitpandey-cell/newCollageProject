@@ -58,12 +58,16 @@ load_dotenv()
 
 app = Flask(__name__, static_folder="public", static_url_path="")
 app.secret_key = os.getenv("FLASK_SECRET_KEY", "dev-secret-key-change-me")
+FLASK_HOST = os.getenv("FLASK_HOST", "127.0.0.1")
+FLASK_PORT = int(os.getenv("FLASK_PORT", "5000"))
+LIVE_VOICE_WS_HOST = os.getenv("LIVE_VOICE_WS_HOST", "127.0.0.1")
+LIVE_VOICE_WS_PORT = int(os.getenv("LIVE_VOICE_WS_PORT", "5001"))
 
 
 @app.before_request
 def ensure_ws_server():
     """Ensure the Gemini Live WebSocket bridge is running regardless of how Flask was launched."""
-    start_ws_server(host="127.0.0.1", port=5001)
+    start_ws_server(host=LIVE_VOICE_WS_HOST, port=LIVE_VOICE_WS_PORT)
 
 
 def login_required(role: str | None = None):
@@ -318,13 +322,12 @@ def candidate_dashboard():
         application.get("job_id"): application for application in applications
     }
     matched_jobs = []
-    has_resume = False
+    resume = get_candidate_resume(session["user_id"])
+    has_resume = bool(resume and resume.get("raw_text"))
 
     if active_tab == "matched":
         refresh = request.args.get("refresh") == "1"
-        resume = get_candidate_resume(session["user_id"])
-        if resume and resume.get("raw_text"):
-            has_resume = True
+        if has_resume and resume:
             user = get_user_by_id(session["user_id"])
             cached_matches = [
                 job for job in ((user or {}).get("matched_jobs") or [])
@@ -574,11 +577,13 @@ def api_interview_live_turn(application_id: str):
     turn_number = len(transcript) + 1
 
     system_instruction = (
-        f"You are an AI technical interviewer for the role: {job['title'] if job else 'Software Engineer'}. "
-        f"Job Description: {job['description'] if job else ''}. "
-        f"Candidate Resume Summary: {(application.get('resume_text') or '')[:1200]}. "
-        f"This is turn {turn_number} of 6. Evaluate the candidate's answer concisely, "
-        "ask one focused follow-up or next question, and if turn >= 6, politely conclude the interview."
+        "Concise technical interviewer; replies under 35 words. After the answer, state one specific "
+        "gap or unclear point (or one strength if complete), then ask one new, focused question. "
+        "No invented gaps or multipart questions. On turn 6, thank the candidate and end without a question. "
+        f"Role: {job['title'] if job else 'Software Engineer'}. "
+        f"JD: {(job['description'] if job else '')[:1200]}. "
+        f"Resume: {(application.get('resume_text') or '')[:800]}. "
+        f"Turn: {turn_number}/6."
     )
 
     result = run_live_voice_turn(
@@ -683,5 +688,10 @@ def api_live_voice_test():
 
 if __name__ == "__main__":
     if os.environ.get("WERKZEUG_RUN_MAIN") == "true" or not app.debug:
-        start_ws_server(host="127.0.0.1", port=5001)
-    app.run(debug=True, port=5000, threaded=True)
+        start_ws_server(host=LIVE_VOICE_WS_HOST, port=LIVE_VOICE_WS_PORT)
+    app.run(
+        host=FLASK_HOST,
+        port=FLASK_PORT,
+        debug=os.getenv("FLASK_DEBUG", "false").lower() == "true",
+        threaded=True,
+    )

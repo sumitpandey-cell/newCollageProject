@@ -42,39 +42,19 @@
         {% elif matched_jobs %}
         <div class="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
             {% for job in matched_jobs %}
-            <article class="flex flex-col justify-between rounded-2xl border border-slate-200 border-t-4 border-t-emerald-500 bg-white p-6 shadow-sm">
-                <div>
-                    <div class="flex items-start justify-between gap-3">
-                        <h3 class="font-display text-lg font-bold text-slate-900">{{ job.title }}</h3>
-                        <span class="shrink-0 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700">{{ "%.1f"|format(job.match_score) }}% match</span>
-                    </div>
-                    <p class="mt-2 text-xs font-medium text-indigo-600">{{ job.skills }}</p>
-                    <p class="mt-4 line-clamp-3 text-sm leading-6 text-slate-600">{{ job.description }}</p>
-                    {% if job.reasoning %}
-                    <div class="mt-4 rounded-xl border border-slate-100 bg-slate-50 p-3 text-xs leading-5 text-slate-600"><strong class="text-slate-800">AI reasoning:</strong> {{ job.reasoning }}</div>
-                    {% endif %}
+            {% set job_application = applications_by_job_id.get(job.id) %}
+            <button type="button" data-job='{{ {"id": job.id, "title": job.title, "description": job.description, "skills": job.skills, "min_match_score": job.min_match_score, "match_score": job.get("match_score"), "extracted_skills": job.get("extracted_skills", []), "application_id": job_application.id if job_application else none, "application_status": job_application.status if job_application else none}|tojson|forceescape }}' onclick="openJobDetails(this)" class="group flex min-h-52 w-full flex-col rounded-2xl border border-slate-200 border-t-4 border-t-emerald-500 bg-white p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md focus:outline-none focus:ring-4 focus:ring-indigo-100">
+                <div class="flex w-full items-start justify-between gap-3">
+                    <h3 class="font-display text-base font-bold text-slate-900 group-hover:text-indigo-700">{{ job.title }}</h3>
+                    <span class="shrink-0 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700">{{ "%.1f"|format(job.match_score) }}% match</span>
                 </div>
-                {% set job_application = applications_by_job_id.get(job.id) %}
-                {% if job_application and job_application.status == 'eligible' %}
-                <a href="/start-interview/{{ job_application.id }}" class="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 py-3 text-sm font-bold text-white shadow-sm hover:bg-indigo-700">
-                    Start AI interview <i data-lucide="arrow-right" class="h-4 w-4"></i>
-                </a>
-                {% elif job_application and job_application.status == 'completed' %}
-                <div class="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-50 py-3 text-sm font-bold text-emerald-700">
-                    <i data-lucide="check-circle-2" class="h-4 w-4"></i> Interview completed
+                <p class="mt-2 line-clamp-1 text-xs font-medium text-indigo-600">{{ job.skills }}</p>
+                <p class="mt-3 line-clamp-2 text-sm leading-5 text-slate-600">{{ job.description }}</p>
+                <div class="mt-auto flex w-full items-center justify-between border-t border-slate-100 pt-4">
+                    <span class="text-xs text-slate-500">Minimum match <strong class="font-mono text-slate-700">{{ job.min_match_score }}%</strong></span>
+                    <span class="inline-flex items-center gap-1 text-xs font-bold text-indigo-700">View details <i data-lucide="arrow-right" class="h-3.5 w-3.5"></i></span>
                 </div>
-                {% elif job_application %}
-                <div class="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-50 py-3 text-sm font-bold text-emerald-700">
-                    <i data-lucide="check-circle-2" class="h-4 w-4"></i> Applied
-                </div>
-                {% else %}
-                <form action="/candidate/apply/{{ job.id }}" method="POST" class="mt-5">
-                    <button type="submit" class="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 py-3 text-sm font-bold text-white shadow-sm hover:bg-indigo-700">
-                        Start AI interview <i data-lucide="arrow-right" class="h-4 w-4"></i>
-                    </button>
-                </form>
-                {% endif %}
-            </article>
+            </button>
             {% endfor %}
         </div>
         {% else %}
@@ -94,33 +74,23 @@
         {% if jobs %}
         <div class="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
             {% for job in jobs %}
-            <article class="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-                <div>
-                    <h3 class="font-display text-lg font-bold text-slate-900">{{ job.title }}</h3>
-                    <p class="mt-2 text-xs font-semibold text-indigo-600">{{ job.skills }}</p>
-                    <p class="mt-4 line-clamp-4 text-sm leading-6 text-slate-600">{{ job.description }}</p>
-                    <p class="mt-4 text-xs font-medium text-slate-500">Minimum match: <span class="font-mono font-bold text-slate-700">{{ job.min_match_score }}%</span></p>
+            {% set job_application = applications_by_job_id.get(job.id) %}
+            <button type="button" data-job='{{ {"id": job.id, "title": job.title, "description": job.description, "skills": job.skills, "min_match_score": job.min_match_score, "match_score": job_application.match_score if job_application else none, "extracted_skills": [], "application_id": job_application.id if job_application else none, "application_status": job_application.status if job_application else none}|tojson|forceescape }}' onclick="openJobDetails(this)" class="group flex min-h-52 w-full flex-col rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md focus:outline-none focus:ring-4 focus:ring-indigo-100">
+                <div class="flex w-full items-start justify-between gap-3">
+                    <h3 class="font-display text-base font-bold text-slate-900 group-hover:text-indigo-700">{{ job.title }}</h3>
+                    {% if job_application %}
+                    <span class="shrink-0 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700">{{ "%.1f"|format(job_application.match_score or 0) }}% match</span>
+                    {% else %}
+                    <span class="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600">Open role</span>
+                    {% endif %}
                 </div>
-                {% set job_application = applications_by_job_id.get(job.id) %}
-                {% if job_application and job_application.status == 'eligible' %}
-                <a href="/start-interview/{{ job_application.id }}" class="mt-5 flex items-center justify-center gap-2 border-t border-slate-100 pt-4 text-sm font-bold text-indigo-700 hover:text-indigo-800">
-                    Start AI interview <i data-lucide="arrow-right" class="h-4 w-4"></i>
-                </a>
-                {% elif job_application and job_application.status == 'completed' %}
-                <div class="mt-5 flex items-center justify-center gap-2 border-t border-slate-100 pt-4 text-sm font-bold text-emerald-700">
-                    <i data-lucide="check-circle-2" class="h-4 w-4"></i> Interview completed
+                <p class="mt-2 line-clamp-1 text-xs font-medium text-indigo-600">{{ job.skills }}</p>
+                <p class="mt-3 line-clamp-2 text-sm leading-5 text-slate-600">{{ job.description }}</p>
+                <div class="mt-auto flex w-full items-center justify-between border-t border-slate-100 pt-4">
+                    <span class="text-xs text-slate-500">Minimum match <strong class="font-mono text-slate-700">{{ job.min_match_score }}%</strong></span>
+                    <span class="inline-flex items-center gap-1 text-xs font-bold text-indigo-700">View details <i data-lucide="arrow-right" class="h-3.5 w-3.5"></i></span>
                 </div>
-                {% elif job_application %}
-                <div class="mt-5 flex items-center justify-center gap-2 border-t border-slate-100 pt-4 text-sm font-bold text-emerald-700">
-                    <i data-lucide="check-circle-2" class="h-4 w-4"></i> Applied
-                </div>
-                {% else %}
-                <form action="/candidate/apply/{{ job.id }}" method="POST" enctype="multipart/form-data" class="mt-5 space-y-3 border-t border-slate-100 pt-4">
-                    <input type="file" name="resume" accept=".pdf,.docx,.txt" required class="block w-full text-xs text-slate-500 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-2 file:font-bold file:text-indigo-700 hover:file:bg-indigo-100">
-                    <button type="submit" class="w-full rounded-xl bg-indigo-600 py-2.5 text-sm font-bold text-white hover:bg-indigo-700">Apply &amp; check match</button>
-                </form>
-                {% endif %}
-            </article>
+            </button>
             {% endfor %}
         </div>
         {% else %}
@@ -131,10 +101,146 @@
 
 </div>
 
+<div id="job-details-modal" class="fixed inset-0 z-[80] hidden items-center justify-center bg-slate-950/40 p-4 backdrop-blur-sm" aria-hidden="true">
+    <button type="button" class="absolute inset-0" onclick="closeJobDetails()" aria-label="Close job details"></button>
+    <section role="dialog" aria-modal="true" aria-labelledby="job-modal-title" class="relative z-10 max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-2xl">
+        <div class="sticky top-0 flex items-start justify-between gap-4 border-b border-slate-200 bg-white/95 px-6 py-5 backdrop-blur">
+            <div>
+                <p class="text-xs font-bold uppercase tracking-[0.16em] text-indigo-600">Job details</p>
+                <h2 id="job-modal-title" class="mt-1 font-display text-xl font-bold text-slate-950"></h2>
+            </div>
+            <button type="button" onclick="closeJobDetails()" class="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="Close">
+                <i data-lucide="x" class="h-5 w-5"></i>
+            </button>
+        </div>
+        <div class="space-y-6 p-6">
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+                    <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Required skills</p>
+                    <p id="job-modal-skills" class="mt-2 text-sm font-semibold text-slate-800"></p>
+                </div>
+                <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+                    <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Minimum resume match</p>
+                    <p id="job-modal-threshold" class="mt-2 font-mono text-lg font-bold text-slate-800"></p>
+                </div>
+            </div>
+            <div id="job-modal-match-wrap" class="hidden rounded-xl border border-emerald-200 bg-emerald-50/70 p-4">
+                <p class="text-[10px] font-bold uppercase tracking-wider text-emerald-700">Your resume match</p>
+                <p id="job-modal-match" class="mt-1 font-mono text-2xl font-bold text-emerald-800"></p>
+            </div>
+            <div>
+                <h3 class="text-sm font-bold text-slate-900">Job description</h3>
+                <p id="job-modal-description" class="mt-2 whitespace-pre-line text-sm leading-6 text-slate-600"></p>
+            </div>
+            <div id="job-modal-extracted-wrap" class="hidden">
+                <h3 class="text-sm font-bold text-slate-900">Skills from your resume</h3>
+                <div id="job-modal-extracted" class="mt-2 flex flex-wrap gap-2"></div>
+            </div>
+        </div>
+        <div class="sticky bottom-0 border-t border-slate-200 bg-white px-6 py-4">
+            <form id="job-apply-form" method="POST" enctype="multipart/form-data" class="space-y-3">
+                <div id="job-resume-field">
+                    <label for="job-resume-input" class="mb-1.5 block text-xs font-bold text-slate-700">Resume (optional if you have a saved resume)</label>
+                    <input id="job-resume-input" type="file" name="resume" accept=".pdf,.docx,.txt" class="block w-full text-xs text-slate-500 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:py-2 file:font-bold file:text-indigo-700 hover:file:bg-indigo-100">
+                    <p id="saved-resume-note" class="mt-1 hidden text-[11px] text-slate-500">Leave this blank to apply with your saved resume.</p>
+                </div>
+                <div id="job-applied-state" class="hidden rounded-xl bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700"></div>
+                <a id="job-interview-link" class="hidden w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 py-3 text-sm font-bold text-white hover:bg-indigo-700">
+                    Start AI interview <i data-lucide="arrow-right" class="h-4 w-4"></i>
+                </a>
+                <button id="job-apply-button" type="submit" class="w-full rounded-xl bg-indigo-600 py-3 text-sm font-bold text-white shadow-sm hover:bg-indigo-700">
+                    Apply for this role
+                </button>
+            </form>
+        </div>
+    </section>
+</div>
+
 <div id="matching-loader" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/50 backdrop-blur-sm">
     <div class="mx-4 w-full max-w-sm rounded-2xl bg-white p-7 text-center shadow-2xl"><div class="mx-auto h-10 w-10 animate-spin rounded-full border-4 border-indigo-600 border-t-transparent"></div><h3 class="mt-4 font-bold text-slate-900">Matching your resume...</h3><p class="mt-2 text-xs text-slate-500">Arjunai is comparing your profile across open roles.</p></div>
 </div>
+<div id="candidate-dashboard-config" data-has-saved-resume="{{ has_resume|tojson }}" hidden></div>
 <script>
 function showMatchingLoader() { document.getElementById('matching-loader').classList.remove('hidden'); document.getElementById('matching-loader').classList.add('flex'); }
+
+const HAS_SAVED_RESUME = document.getElementById('candidate-dashboard-config').dataset.hasSavedResume === 'true';
+
+function openJobDetails(button) {
+    const job = JSON.parse(button.getAttribute('data-job'));
+    const modal = document.getElementById('job-details-modal');
+    const form = document.getElementById('job-apply-form');
+    const resumeInput = document.getElementById('job-resume-input');
+    const resumeField = document.getElementById('job-resume-field');
+    const applyButton = document.getElementById('job-apply-button');
+    const appliedState = document.getElementById('job-applied-state');
+    const interviewLink = document.getElementById('job-interview-link');
+
+    document.getElementById('job-modal-title').textContent = job.title;
+    document.getElementById('job-modal-skills').textContent = job.skills;
+    document.getElementById('job-modal-threshold').textContent = `${job.min_match_score}%`;
+    document.getElementById('job-modal-description').textContent = job.description;
+    form.action = `/candidate/apply/${encodeURIComponent(job.id)}`;
+
+    const matchWrap = document.getElementById('job-modal-match-wrap');
+    if (job.match_score !== null && job.match_score !== undefined) {
+        document.getElementById('job-modal-match').textContent = `${Number(job.match_score).toFixed(1)}%`;
+        matchWrap.classList.remove('hidden');
+    } else {
+        matchWrap.classList.add('hidden');
+    }
+
+    const extractedWrap = document.getElementById('job-modal-extracted-wrap');
+    const extractedSkills = Array.isArray(job.extracted_skills) ? job.extracted_skills : [];
+    const extractedContainer = document.getElementById('job-modal-extracted');
+    extractedContainer.replaceChildren();
+    extractedSkills.forEach(skill => {
+        const tag = document.createElement('span');
+        tag.className = 'rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-700';
+        tag.textContent = skill;
+        extractedContainer.appendChild(tag);
+    });
+    extractedWrap.classList.toggle('hidden', extractedSkills.length === 0);
+
+    resumeInput.value = '';
+    resumeInput.required = !HAS_SAVED_RESUME && !job.application_status;
+    document.getElementById('saved-resume-note').classList.toggle('hidden', !HAS_SAVED_RESUME);
+    resumeField.classList.toggle('hidden', Boolean(job.application_status));
+    appliedState.classList.add('hidden');
+    interviewLink.classList.add('hidden');
+    interviewLink.classList.remove('flex');
+    applyButton.classList.add('hidden');
+
+    if (job.application_status === 'eligible' && job.application_id) {
+        interviewLink.href = `/start-interview/${encodeURIComponent(job.application_id)}`;
+        interviewLink.classList.remove('hidden');
+        interviewLink.classList.add('flex');
+    } else if (job.application_status) {
+        appliedState.textContent = job.application_status === 'completed'
+            ? 'Interview completed'
+            : `Application status: ${job.application_status.replaceAll('_', ' ')}`;
+        appliedState.classList.remove('hidden');
+    } else {
+        applyButton.classList.remove('hidden');
+        applyButton.textContent = HAS_SAVED_RESUME ? 'Apply with saved resume' : 'Apply & check match';
+    }
+
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+    modal.setAttribute('aria-hidden', 'false');
+    document.body.classList.add('overflow-hidden');
+    lucide.createIcons();
+}
+
+function closeJobDetails() {
+    const modal = document.getElementById('job-details-modal');
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+    modal.setAttribute('aria-hidden', 'true');
+    document.body.classList.remove('overflow-hidden');
+}
+
+document.addEventListener('keydown', event => {
+    if (event.key === 'Escape') closeJobDetails();
+});
 </script>
 {% endblock %}

@@ -4,12 +4,14 @@ import asyncio
 import base64
 import io
 import json
+import logging
 import os
 import threading
 import wave
 from typing import Any, Optional
 from urllib.parse import parse_qs, urlparse
 
+import httpx
 import websockets
 from dotenv import load_dotenv
 from google import genai
@@ -25,8 +27,32 @@ from services.supabase_client import (
 
 load_dotenv()
 
+logger = logging.getLogger(__name__)
 GEMINI_LIVE_VOICE_MODEL = "gemini-4-live"
+_LIVE_INTERVIEW_SYSTEM_INSTRUCTION = (
+    "Concise technical interviewer; replies under 35 words. After each answer, state one specific "
+    "gap or unclear point (or one strength if complete), then ask one new, focused question. "
+    "No invented gaps or multipart questions. On the final turn, thank the candidate and end "
+    "without a question."
+)
 _ws_started = False
+
+
+async def _persist_application_update(
+    websocket: Any,
+    application_id: str,
+    updates: dict[str, Any],
+) -> bool:
+    try:
+        await asyncio.to_thread(update_application, application_id, updates)
+    except httpx.TimeoutException:
+        logger.exception("Timed out saving interview updates for application %s", application_id)
+        await websocket.send(json.dumps({
+            "type": "persistence_error",
+            "message": "Saving the completed interview timed out. The transcript remains in this browser's local storage.",
+        }))
+        return False
+    return True
 
 
 def _get_live_client() -> genai.Client:
@@ -50,7 +76,7 @@ def _pcm24k_to_wav_b64(pcm_bytes: bytes, sample_rate: int = 24000) -> str:
 async def _voice_to_voice_async(
     pcm_16k_bytes: Optional[bytes] = None,
     text_prompt: Optional[str] = None,
-    system_instruction: str = "You are a helpful, concise AI technical interviewer.",
+    system_instruction: str = _LIVE_INTERVIEW_SYSTEM_INSTRUCTION,
 ) -> dict[str, str]:
     """Run a single voice-to-voice turn using Gemini Live API (used by /live-voice-test)."""
     client = _get_live_client()
@@ -114,7 +140,7 @@ async def _voice_to_voice_async(
 def run_live_voice_turn(
     pcm_16k_b64: Optional[str] = None,
     text_prompt: Optional[str] = None,
-    system_instruction: str = "You are a helpful, concise AI technical interviewer.",
+    system_instruction: str = _LIVE_INTERVIEW_SYSTEM_INSTRUCTION,
 ) -> dict[str, str]:
     """Synchronous wrapper for Flask routes."""
     pcm_bytes = base64.b64decode(pcm_16k_b64) if pcm_16k_b64 else None
@@ -135,23 +161,37 @@ async def _handle_interview_ws(websocket: Any) -> None:
     query = parse_qs(urlparse(raw_path).query)
     application_id = (query.get("application_id") or [None])[0]
 
-    system_instruction = "You are a helpful, concise AI technical interviewer."
+    system_instruction = _LIVE_INTERVIEW_SYSTEM_INSTRUCTION
     transcript: list[dict[str, Any]] = []
     job_description = ""
 
     if application_id:
-        app_row = get_application_by_id(application_id)
+        try:
+            app_row = await asyncio.to_thread(get_application_by_id, application_id)
+        except httpx.TimeoutException:
+            logger.exception("Timed out loading application %s for live interview", application_id)
+            await websocket.send(json.dumps({
+                "type": "server_error",
+                "message": "The interview could not load your application because the database request timed out. Please reconnect.",
+            }))
+            return
         if app_row:
             transcript = app_row.get("transcript") or []
-            job = get_job_by_id(app_row["job_id"])
+            try:
+                job = await asyncio.to_thread(get_job_by_id, app_row["job_id"])
+            except httpx.TimeoutException:
+                logger.exception("Timed out loading the job for application %s", application_id)
+                await websocket.send(json.dumps({
+                    "type": "server_error",
+                    "message": "The interview could not load the job details because the database request timed out. Please reconnect.",
+                }))
+                return
             job_description = job["description"] if job else ""
             system_instruction = (
-                f"You are an AI technical interviewer for the role: {job['title'] if job else 'Software Engineer'}. "
-                f"Job Description: {job_description}. "
-                f"Candidate Resume Summary: {(app_row.get('resume_text') or '')[:1200]}. "
-                "Keep responses concise, ask one focused question at a time. "
-                "When you receive a [SYSTEM NOTE] saying the next turn is the final turn, "
-                "do NOT ask another question—instead thank the candidate and clearly state that the interview is now complete."
+                f"{_LIVE_INTERVIEW_SYSTEM_INSTRUCTION} "
+                f"Role: {job['title'] if job else 'Software Engineer'}. "
+                f"JD: {job_description[:1200]}. "
+                f"Resume: {(app_row.get('resume_text') or '')[:800]}."
             )
 
     client = _get_live_client()
@@ -244,47 +284,78 @@ async def _handle_interview_ws(websocket: Any) -> None:
 
                             turn_count = len(transcript) + 1
                             is_complete = turn_count >= 6
-                            if application_id and (user_text or ai_text):
-                                transcript.append({
+                            transcript_entry = None
+                            if user_text or ai_text:
+                                transcript_entry = {
                                     "question_count": turn_count,
                                     "question_strategy": "live_ws",
                                     "answer": user_text or "(Spoken response)",
                                     "next_question": ai_text,
-                                })
+                                }
+                                transcript.append(transcript_entry)
+                            if application_id and transcript_entry:
                                 updates: dict[str, Any] = {"transcript": transcript}
                                 if is_complete:
-                                    latest_app = get_application_by_id(application_id) or {}
-                                    emotion_score = smooth_emotion_scores(latest_app.get("emotion_logs") or [])
-                                    nlp_score = 75.0
-                                    contextual_score = 75.0
-                                    final_score = calculate_final_score(nlp_score, emotion_score, contextual_score)
-                                    feedback_summary = generate_feedback_summary(
-                                        job_description=job_description,
-                                        transcript=transcript,
-                                        nlp_score=nlp_score,
-                                        emotion_score=emotion_score,
-                                        contextual_score=contextual_score,
-                                        final_score=final_score,
+                                    updates["status"] = "completed"
+                                    try:
+                                        latest_app = await asyncio.to_thread(
+                                            get_application_by_id, application_id
+                                        ) or {}
+                                        emotion_score = smooth_emotion_scores(
+                                            latest_app.get("emotion_logs") or []
+                                        )
+                                        nlp_score = 75.0
+                                        contextual_score = 75.0
+                                        final_score = calculate_final_score(
+                                            nlp_score, emotion_score, contextual_score
+                                        )
+                                        updates.update({
+                                            "nlp_score": nlp_score,
+                                            "emotion_score": emotion_score,
+                                            "contextual_score": contextual_score,
+                                            "final_score": final_score,
+                                        })
+                                    except httpx.TimeoutException:
+                                        logger.exception(
+                                            "Timed out loading score inputs for application %s",
+                                            application_id,
+                                        )
+                                        await websocket.send(json.dumps({
+                                            "type": "persistence_error",
+                                            "message": "Loading the final score timed out. The interview transcript will still be saved.",
+                                        }))
+                                    else:
+                                        try:
+                                            feedback_summary = await asyncio.to_thread(
+                                                generate_feedback_summary,
+                                                job_description=job_description,
+                                                transcript=transcript,
+                                                nlp_score=nlp_score,
+                                                emotion_score=emotion_score,
+                                                contextual_score=contextual_score,
+                                                final_score=final_score,
+                                            )
+                                            updates["feedback_summary"] = feedback_summary
+                                        except httpx.TimeoutException:
+                                            logger.exception(
+                                                "Timed out generating feedback for application %s",
+                                                application_id,
+                                            )
+                                            await websocket.send(json.dumps({
+                                                "type": "persistence_error",
+                                                "message": "The feedback summary timed out. Your transcript and scores will still be saved.",
+                                            }))
+                                    await _persist_application_update(
+                                        websocket, application_id, updates
                                     )
-                                    updates.update({
-                                        "status": "completed",
-                                        "nlp_score": nlp_score,
-                                        "emotion_score": emotion_score,
-                                        "contextual_score": contextual_score,
-                                        "final_score": final_score,
-                                        "feedback_summary": feedback_summary,
-                                    })
-                                update_application(application_id, updates)
 
-                            # Inject silent context before the 6th (final) turn so Gemini closes instead of asking a new question
+                            # Tell Gemini that the next candidate answer is the final one.
                             if turn_count == 5:
                                 await gemini_session.send_client_content(
                                     turns=types.Content(
                                         role="user",
                                         parts=[types.Part(
-                                            text="[SYSTEM NOTE: The candidate's next answer is the final turn (6 of 6). "
-                                                 "After they finish speaking, thank them, summarize briefly, and clearly "
-                                                 "announce that the interview has ended. Do NOT ask any new question.]"
+                                            text="[Final answer: thank the candidate briefly and end without a question.]"
                                         )],
                                     ),
                                     turn_complete=False,
@@ -293,6 +364,7 @@ async def _handle_interview_ws(websocket: Any) -> None:
                             await websocket.send(json.dumps({
                                 "type": "turn_complete",
                                 "is_complete": is_complete,
+                                "transcript_entry": transcript_entry,
                             }))
             except websockets.exceptions.ConnectionClosed:
                 pass

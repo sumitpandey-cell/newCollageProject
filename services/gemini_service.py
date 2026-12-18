@@ -14,6 +14,15 @@ from google.genai import types
 load_dotenv()
 
 GEMINI_MODEL = "gemini-3.5-flash-lite"
+_INTERVIEW_SYSTEM_INSTRUCTION = (
+    "Technical interviewer. Score accuracy/completeness and role relevance 0-100. "
+    "evaluation_note: one brief sentence naming the key gap or unclear point; if none, one strength. "
+    "next_question: one direct question under 20 words, probing a gap or advancing. "
+    "No invented criticism or multipart questions. Below 60: probe; otherwise progress/deepen. "
+    "At turn 6, set is_complete=true and next_question to a brief thank-you, no question. "
+    'Return JSON only: {"answer_score":float,"contextual_score":float,"evaluation_note":str,'
+    '"question_strategy":str,"next_question":str,"is_complete":bool}.'
+)
 _client: Optional[genai.Client] = None
 
 
@@ -109,47 +118,32 @@ def run_adaptive_interview_turn(
     """
     turn_count = len(chat_history)
     question_count = turn_count + 1
-    system_instruction = (
-        "You are an AI-based virtual technical interviewer. "
-        "Evaluate the candidate's latest answer in the context of the job description, "
-        "their resume, and the conversation history. "
-        "Follow these adaptive rules strictly:\n"
-        "1. Score answer_score (0-100) for technical accuracy and completeness.\n"
-        "2. Score contextual_score (0-100) for relevance to the role and communication clarity.\n"
-        "3. If answer_score < 60, set question_strategy to 'probe' and generate a targeted "
-        "probing follow-up question on the weak concept.\n"
-        "4. If answer_score >= 60, set question_strategy to 'progress' and advance to a deeper "
-        "technical edge case, system design trade-off, or behavioral question tied to their resume.\n"
-        "5. Conclude the interview once question_count >= 6 (after 5-6 candidate turns) by setting "
-        "is_complete to true and providing a polite closing message in next_question.\n"
-        "Respond ONLY with a JSON object matching this exact schema: "
-        '{"answer_score": float, "contextual_score": float, "evaluation_note": str, '
-        '"question_strategy": str, "next_question": str, "is_complete": bool}.'
-    )
-
-    history_text = json.dumps(chat_history, indent=2) if chat_history else "[]"
+    history_text = json.dumps(chat_history[-3:], separators=(",", ":"))
     prompt = (
-        f"Job Description:\n{job_description}\n\n"
-        f"Candidate Resume Summary:\n{resume_summary}\n\n"
-        f"Question Count (including this turn): {question_count}\n"
-        f"Chat History:\n{history_text}\n\n"
-        f"Candidate's Last Answer:\n{last_answer}"
+        f"Role/JD:{job_description[:1200]}\n"
+        f"Resume:{resume_summary[:800]}\n"
+        f"Turn:{question_count}/6\n"
+        f"Recent:{history_text}\n"
+        f"Answer:{last_answer}"
     )
 
-    result = _generate_json(prompt, system_instruction)
+    result = _generate_json(prompt, _INTERVIEW_SYSTEM_INSTRUCTION)
     answer_score = float(result.get("answer_score", 0.0))
     strategy = str(result.get("question_strategy", "")).strip().lower()
     if strategy not in ("probe", "progress", "deepen"):
         strategy = "probe" if answer_score < 60 else "progress"
 
     is_complete = bool(result.get("is_complete", False)) or (question_count >= 6)
+    next_question = str(result.get("next_question", ""))
+    if question_count >= 6:
+        next_question = "Thank you for your time. The interview is complete."
 
     return {
         "answer_score": answer_score,
         "contextual_score": float(result.get("contextual_score", 0.0)),
         "evaluation_note": str(result.get("evaluation_note", "")),
         "question_strategy": strategy,
-        "next_question": str(result.get("next_question", "")),
+        "next_question": next_question,
         "question_count": question_count,
         "is_complete": is_complete,
     }
