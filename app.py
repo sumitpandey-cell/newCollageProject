@@ -64,10 +64,16 @@ LIVE_VOICE_WS_HOST = os.getenv("LIVE_VOICE_WS_HOST", "127.0.0.1")
 LIVE_VOICE_WS_PORT = int(os.getenv("LIVE_VOICE_WS_PORT", "5001"))
 
 
+@app.route("/health", methods=["GET", "HEAD"])
+def health():
+    return "", 200
+
+
 @app.before_request
 def ensure_ws_server():
     """Ensure the Gemini Live WebSocket bridge is running regardless of how Flask was launched."""
-    start_ws_server(host=LIVE_VOICE_WS_HOST, port=LIVE_VOICE_WS_PORT)
+    if request.endpoint != "health":
+        start_ws_server(host=LIVE_VOICE_WS_HOST, port=LIVE_VOICE_WS_PORT)
 
 
 def login_required(role: str | None = None):
