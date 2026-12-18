@@ -1,0 +1,327 @@
+{% extends "base.html" %}
+{% block title %}Live AI Interview - Arjunai{% endblock %}
+
+{% block content %}
+<div class="relative h-screen min-h-[560px] overflow-hidden bg-slate-100 text-slate-900">
+    <main class="grid h-full min-h-0 grid-cols-1 gap-2 p-2 lg:grid-cols-[minmax(0,7fr)_minmax(300px,3fr)]">
+        <section class="relative min-h-0 overflow-hidden rounded-2xl border border-slate-200 bg-slate-900 shadow-sm">
+            <video id="webcam" autoplay playsinline muted class="absolute inset-0 h-full w-full scale-x-[-1] object-cover"></video>
+            <canvas id="frameCanvas" class="hidden"></canvas>
+            <div id="camera-placeholder" class="absolute inset-0 flex items-center justify-center bg-slate-100">
+                <div class="text-center text-slate-400">
+                    <i data-lucide="video-off" class="mx-auto h-8 w-8"></i>
+                    <p class="mt-2 text-xs font-semibold">Camera preview</p>
+                </div>
+            </div>
+            <div class="absolute left-3 top-3 flex items-center gap-2 rounded-lg bg-slate-950/70 px-3 py-2 text-xs font-semibold text-white backdrop-blur-md">
+                <span id="session-dot" class="h-2 w-2 rounded-full bg-slate-300"></span>
+                <span id="turn-indicator">Connecting to interview</span>
+            </div>
+            <div class="absolute right-3 top-3 rounded-lg bg-slate-950/70 px-3 py-2 text-xs font-semibold text-white backdrop-blur-md">
+                <span id="ai-status">Connecting to Gemini...</span>
+            </div>
+            <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950/70 via-slate-950/20 to-transparent px-4 pb-4 pt-20">
+                <div class="flex items-end justify-between gap-3">
+                    <span class="rounded-lg bg-slate-950/70 px-2.5 py-1 text-xs font-semibold text-white">You · Candidate</span>
+                    <span id="emotion-badge" class="flex items-center gap-1.5 rounded-lg bg-slate-950/70 px-2.5 py-1 text-[10px] font-bold text-slate-300">
+                        <span class="h-1.5 w-1.5 rounded-full bg-slate-400"></span>Monitor inactive
+                    </span>
+                </div>
+            </div>
+            <div id="face-warning" class="absolute left-3 right-3 top-14 hidden rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs font-medium text-amber-800"></div>
+            <div id="floating-controls" class="absolute bottom-14 left-1/2 z-40 hidden -translate-x-1/2 items-center gap-2 rounded-2xl border border-white/60 bg-white/95 p-2 shadow-xl shadow-slate-950/20 backdrop-blur-md">
+                <button type="button" id="mic-toggle" onclick="toggleMicrophone()" class="flex h-11 items-center gap-2 rounded-xl border border-slate-200 px-4 text-xs font-bold text-slate-700 hover:border-indigo-300" title="Toggle microphone">
+                    <i data-lucide="mic" class="h-4 w-4"></i><span id="mic-label">Mute</span>
+                </button>
+                <button type="button" id="camera-toggle" onclick="toggleCamera()" class="flex h-11 items-center gap-2 rounded-xl border border-slate-200 px-4 text-xs font-bold text-slate-700 hover:border-indigo-300" title="Toggle camera">
+                    <i data-lucide="video" class="h-4 w-4"></i><span id="camera-label">Camera</span>
+                </button>
+                <button type="button" onclick="endInterview()" class="flex h-11 items-center gap-2 rounded-xl bg-rose-600 px-4 text-xs font-bold text-white hover:bg-rose-700" title="End interview">
+                    <i data-lucide="phone-off" class="h-4 w-4"></i><span>End</span>
+                </button>
+            </div>
+        </section>
+
+        <aside class="relative flex min-h-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div class="flex h-14 shrink-0 items-center justify-between border-b border-slate-100 px-5">
+                <div>
+                    <h2 class="text-sm font-bold text-slate-900">Live interview transcript</h2>
+                    <p class="text-[10px] text-slate-500">AI captions update in real time</p>
+                </div>
+                <span id="live-pill" class="flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-bold text-slate-500">
+                    <span class="h-1.5 w-1.5 rounded-full bg-slate-400"></span>Not started
+                </span>
+            </div>
+            <div id="chat-log" class="min-h-0 flex-1 overflow-y-auto p-4">
+                <div id="empty-transcript" class="flex h-full items-center justify-center text-center">
+                    <div class="max-w-xs">
+                        <i data-lucide="messages-square" class="mx-auto h-8 w-8 text-slate-300"></i>
+                        <p class="mt-3 text-sm font-semibold text-slate-600">The conversation will appear here</p>
+                        <p class="mt-1 text-xs text-slate-400">Gemini will begin with an interview question.</p>
+                    </div>
+                </div>
+            </div>
+            <div class="border-t border-slate-100 px-4 py-3">
+                <div class="flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-500">
+                    <i data-lucide="audio-lines" class="h-4 w-4 text-indigo-500"></i>
+                    <span id="caption-status">Connecting to the interview...</span>
+                </div>
+            </div>
+        </aside>
+    </main>
+
+</div>
+
+<script>
+const APPLICATION_ID = {{ application_id|tojson }};
+let isComplete = false;
+let interviewStarted = false;
+let ws = null;
+let micEnabled = true;
+let cameraEnabled = true;
+let mediaStream = null;
+let vadContext = null;
+let vadSource = null;
+let vadProcessor = null;
+let playContext = null;
+let nextPlayTime = 0;
+let pendingAudioChunks = 0;
+let aiTurnFinished = true;
+let activeAiBubble = null;
+let activeUserBubble = null;
+let lastQuestion = '';
+
+const video = document.getElementById('webcam');
+const canvas = document.getElementById('frameCanvas');
+
+async function initializeInterview() {
+    try {
+        mediaStream = await navigator.mediaDevices.getUserMedia({
+            video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' },
+            audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+        });
+        video.srcObject = mediaStream;
+        document.getElementById('camera-placeholder').classList.add('hidden');
+        ws = await connectLiveSocket();
+        await beginAudioStreaming();
+
+        document.getElementById('floating-controls').classList.remove('hidden');
+        document.getElementById('floating-controls').classList.add('flex');
+        document.getElementById('turn-indicator').textContent = 'Interview in progress';
+        document.getElementById('session-dot').className = 'h-2 w-2 rounded-full bg-emerald-500';
+        document.getElementById('live-pill').innerHTML = '<span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>Live';
+        document.getElementById('live-pill').className = 'flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-700';
+        document.getElementById('emotion-badge').innerHTML = '<span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>Monitor active';
+        document.getElementById('emotion-badge').className = 'flex items-center gap-1.5 rounded-lg bg-slate-950/70 px-2.5 py-1 text-[10px] font-bold text-emerald-200';
+        document.getElementById('caption-status').textContent = 'Gemini is starting the interview';
+        document.getElementById('ai-status').textContent = 'Gemini is preparing the first question';
+        interviewStarted = true;
+
+        ws.send(JSON.stringify({
+            type: 'text',
+            text: '[SYSTEM NOTE: Begin the interview now. Introduce yourself briefly, greet the candidate, and ask the first focused technical question for this role.]'
+        }));
+        setInterval(captureAndAnalyzeEmotion, 5000);
+        captureAndAnalyzeEmotion();
+    } catch (error) {
+        document.getElementById('turn-indicator').textContent = 'Connection failed';
+        document.getElementById('caption-status').textContent = error.message || 'Could not connect to the interview.';
+        showToast(error.message || 'Could not connect to the interview.', 'error');
+        if (mediaStream) {
+            mediaStream.getTracks().forEach(track => track.stop());
+            mediaStream = null;
+        }
+    }
+}
+
+function connectLiveSocket() {
+    return new Promise((resolve, reject) => {
+        const host = window.location.hostname || '127.0.0.1';
+        const wsHost = host === 'localhost' ? '127.0.0.1' : host;
+        const socket = new WebSocket(`ws://${wsHost}:5001/?application_id=${APPLICATION_ID}`);
+        socket.binaryType = 'arraybuffer';
+        socket.onopen = () => resolve(socket);
+        socket.onerror = () => reject(new Error('Could not connect to the Gemini Live session.'));
+        socket.onmessage = handleSocketMessage;
+        socket.onclose = () => {
+            if (interviewStarted && !isComplete) stopMedia();
+        };
+    });
+}
+
+async function beginAudioStreaming() {
+    vadContext = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
+    vadSource = vadContext.createMediaStreamSource(mediaStream);
+    vadProcessor = vadContext.createScriptProcessor(2048, 1, 1);
+    vadProcessor.onaudioprocess = (event) => {
+        if (!micEnabled || isComplete || !ws || ws.readyState !== WebSocket.OPEN) return;
+        const float32 = event.inputBuffer.getChannelData(0);
+        const int16 = new Int16Array(float32.length);
+        for (let i = 0; i < float32.length; i++) {
+            const sample = Math.max(-1, Math.min(1, float32[i]));
+            int16[i] = sample < 0 ? sample * 0x8000 : sample * 0x7fff;
+        }
+        ws.send(int16.buffer);
+    };
+    vadSource.connect(vadProcessor);
+    vadProcessor.connect(vadContext.destination);
+}
+
+function handleSocketMessage(event) {
+    if (event.data instanceof ArrayBuffer) {
+        aiTurnFinished = false;
+        playPcmChunk(event.data);
+        document.getElementById('ai-status').textContent = 'Elena is speaking';
+        document.getElementById('caption-status').textContent = 'Elena is speaking';
+        return;
+    }
+
+    const message = JSON.parse(event.data);
+    if (message.type === 'vad_activity') {
+        if (String(message.activity).includes('START')) {
+            document.getElementById('caption-status').textContent = 'Listening to your answer';
+        } else if (String(message.activity).includes('END')) {
+            document.getElementById('caption-status').textContent = 'Processing your answer';
+        }
+    } else if (message.type === 'input_transcript') {
+        appendTranscript('You · Candidate', message.text, false);
+    } else if (message.type === 'output_transcript') {
+        appendTranscript('Elena · AI', message.text, true);
+        lastQuestion = message.text.trim();
+    } else if (message.type === 'interrupted') {
+        resetAudioPlayback();
+    } else if (message.type === 'turn_complete') {
+        activeAiBubble = null;
+        activeUserBubble = null;
+        aiTurnFinished = true;
+        if (message.is_complete) handleCompletion();
+        else document.getElementById('caption-status').textContent = 'Listening for your response';
+    }
+}
+
+function appendTranscript(speaker, text, isAI) {
+    document.getElementById('empty-transcript')?.remove();
+    let bubble = isAI ? activeAiBubble : activeUserBubble;
+    if (!bubble) {
+        bubble = document.createElement('div');
+        bubble.className = isAI
+            ? 'max-w-[88%] rounded-2xl rounded-tl-sm bg-indigo-50 px-4 py-3 text-sm leading-6 text-slate-800'
+            : 'ml-auto max-w-[88%] rounded-2xl rounded-tr-sm bg-slate-100 px-4 py-3 text-sm leading-6 text-slate-800';
+        bubble.innerHTML = `<div class="mb-1 text-[10px] font-bold ${isAI ? 'text-indigo-700' : 'text-slate-600'}">${speaker}</div><div class="bubble-text"></div>`;
+        document.getElementById('chat-log').appendChild(bubble);
+        if (isAI) activeAiBubble = bubble;
+        else activeUserBubble = bubble;
+    }
+    const textEl = bubble.querySelector('.bubble-text');
+    textEl.textContent += text;
+    document.getElementById('chat-log').scrollTop = document.getElementById('chat-log').scrollHeight;
+}
+
+function playPcmChunk(arrayBuffer) {
+    if (!playContext) {
+        playContext = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 });
+        nextPlayTime = playContext.currentTime;
+    }
+    if (playContext.state === 'suspended') playContext.resume();
+    const int16 = new Int16Array(arrayBuffer);
+    const float32 = new Float32Array(int16.length);
+    for (let i = 0; i < int16.length; i++) float32[i] = int16[i] / 32768;
+    const buffer = playContext.createBuffer(1, float32.length, 24000);
+    buffer.copyToChannel(float32, 0);
+    const source = playContext.createBufferSource();
+    source.buffer = buffer;
+    source.connect(playContext.destination);
+    pendingAudioChunks++;
+    source.onended = () => {
+        pendingAudioChunks = Math.max(0, pendingAudioChunks - 1);
+        if (pendingAudioChunks === 0 && aiTurnFinished) {
+            document.getElementById('ai-status').textContent = 'Listening for your answer';
+            document.getElementById('caption-status').textContent = 'Listening for your response';
+        }
+    };
+    const startAt = Math.max(playContext.currentTime, nextPlayTime);
+    source.start(startAt);
+    nextPlayTime = startAt + buffer.duration;
+}
+
+function resetAudioPlayback() {
+    pendingAudioChunks = 0;
+    aiTurnFinished = true;
+    if (playContext) {
+        playContext.close();
+        playContext = null;
+        nextPlayTime = 0;
+    }
+}
+
+function toggleMicrophone() {
+    micEnabled = !micEnabled;
+    if (mediaStream) mediaStream.getAudioTracks().forEach(track => track.enabled = micEnabled);
+    document.getElementById('mic-label').textContent = micEnabled ? 'Mute' : 'Unmute';
+    document.getElementById('mic-toggle').innerHTML = `<i data-lucide="${micEnabled ? 'mic' : 'mic-off'}" class="h-4 w-4"></i><span id="mic-label">${micEnabled ? 'Mute' : 'Unmute'}</span>`;
+    lucide.createIcons();
+}
+
+function toggleCamera() {
+    cameraEnabled = !cameraEnabled;
+    if (mediaStream) mediaStream.getVideoTracks().forEach(track => track.enabled = cameraEnabled);
+    document.getElementById('camera-placeholder').classList.toggle('hidden', cameraEnabled);
+    document.getElementById('camera-label').textContent = cameraEnabled ? 'Camera' : 'Start';
+    document.getElementById('camera-toggle').innerHTML = `<i data-lucide="${cameraEnabled ? 'video' : 'video-off'}" class="h-4 w-4"></i><span id="camera-label">${cameraEnabled ? 'Camera' : 'Start'}</span>`;
+    lucide.createIcons();
+}
+
+
+async function captureAndAnalyzeEmotion() {
+    if (isComplete || !interviewStarted || !video.videoWidth) return;
+    canvas.width = 320;
+    canvas.height = 240;
+    canvas.getContext('2d').drawImage(video, 0, 0, 320, 240);
+    try {
+        const response = await fetch('/api/analyze-emotion', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ application_id: APPLICATION_ID, frame: canvas.toDataURL('image/jpeg', 0.7) })
+        });
+        if (!response.ok) return;
+        const data = await response.json();
+        const warning = document.getElementById('face-warning');
+        if (data.warning) {
+            warning.textContent = data.warning;
+            warning.classList.remove('hidden');
+        } else {
+            warning.classList.add('hidden');
+        }
+    } catch (error) {
+        // The interview continues without frame analysis if a frame fails.
+    }
+}
+
+function stopMedia() {
+    if (vadProcessor) vadProcessor.disconnect();
+    if (vadSource) vadSource.disconnect();
+    if (vadContext) vadContext.close();
+    resetAudioPlayback();
+    if (mediaStream) mediaStream.getTracks().forEach(track => track.stop());
+    if (ws && ws.readyState === WebSocket.OPEN) ws.close();
+}
+
+function handleCompletion() {
+    isComplete = true;
+    stopMedia();
+    document.getElementById('turn-indicator').textContent = 'Interview complete';
+    document.getElementById('session-dot').className = 'h-2 w-2 rounded-full bg-emerald-500';
+    document.getElementById('ai-status').textContent = 'Interview completed';
+    document.getElementById('caption-status').textContent = 'Your scorecard has been submitted';
+    document.getElementById('floating-controls').classList.add('hidden');
+    showToast('Interview complete. Your scorecard has been submitted.', 'success');
+}
+
+function endInterview() {
+    stopMedia();
+    window.location.href = '/candidate/dashboard';
+}
+
+initializeInterview();
+</script>
+{% endblock %}

@@ -1,0 +1,281 @@
+{% extends "base.html" %}
+{% block title %}Applicants - {{ job.title }} - Arjunai{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+    <a href="{{ url_for('hr_dashboard') }}" class="mb-8 inline-flex items-center gap-2 text-xs font-semibold text-slate-500 transition hover:text-slate-900">
+        <i data-lucide="arrow-left" class="h-3.5 w-3.5"></i> All jobs
+    </a>
+    <div class="mb-8 flex flex-wrap items-end justify-between gap-5">
+        <div>
+            <p class="mb-2 text-xs font-semibold tracking-wide text-slate-500">Hiring <span class="mx-1 text-slate-300">/</span> {{ job.title }}</p>
+            <div class="flex flex-wrap items-center gap-3">
+                <h1 class="font-display text-3xl font-bold tracking-tight text-slate-950">Applicants</h1>
+                {% if job.is_active %}
+                <span class="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50/70 px-2.5 py-1 text-[11px] font-semibold text-emerald-700"><span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>Open</span>
+                {% else %}
+                <span class="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600"><span class="h-1.5 w-1.5 rounded-full bg-slate-400"></span>Inactive</span>
+                {% endif %}
+            </div>
+            <p class="mt-2 text-sm text-slate-500">{{ job.skills }} <span class="mx-1.5 text-slate-300">·</span> Minimum match {{ job.min_match_score }}%</p>
+        </div>
+        <div class="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm shadow-slate-900/[0.03]">
+            <p class="font-mono text-2xl font-semibold tracking-tight text-slate-900">{{ applications|length }}</p>
+            <p class="mt-0.5 text-[11px] font-medium text-slate-500">Total applicants</p>
+        </div>
+    </div>
+
+    {% if applications %}
+    <div class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm shadow-slate-900/[0.03]">
+        <div class="overflow-x-auto">
+            <table class="w-full min-w-[760px] text-left text-sm">
+                <thead class="border-b border-slate-200 bg-slate-50/70 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500">
+                    <tr>
+                        <th class="px-6 py-3.5">Applicant</th>
+                        <th class="px-5 py-3.5">Resume match</th>
+                        <th class="px-5 py-3.5">Interview score</th>
+                        <th class="px-5 py-3.5">Status</th>
+                        <th class="px-5 py-3.5 text-right">Scorecard</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100/90">
+                    {% for app in applications %}
+                    <tr class="transition-colors hover:bg-slate-50/70">
+                        <td class="px-6 py-4">
+                            <div class="flex items-center gap-3">
+                                <span class="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-slate-100 text-[11px] font-bold text-slate-600">{{ (app.users.name[:2]|upper) if app.users else 'NA' }}</span>
+                                <div>
+                                    <p class="font-semibold tracking-tight text-slate-900">{{ app.users.name if app.users else app.candidate_id }}</p>
+                                    <p class="mt-0.5 text-xs text-slate-500">{{ app.users.email if app.users else '' }}</p>
+                                </div>
+                            </div>
+                        </td>
+                        <td class="px-5 py-4">
+                            <span class="font-mono text-sm font-semibold tabular-nums text-slate-800">{{ "%.1f"|format(app.match_score or 0) }}%</span>
+                        </td>
+                        <td class="px-5 py-4">
+                            <div class="flex items-center gap-2.5">
+                                <span class="font-mono text-sm font-semibold tabular-nums text-slate-900">{{ "%.1f"|format(app.final_score or 0) }}%</span>
+                                <div class="h-1.5 w-16 overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-label="Interview score" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ [app.final_score or 0, 100]|min }}">
+                                    <div class="h-full rounded-full bg-indigo-500 {% if (app.final_score or 0) >= 100 %}w-full{% elif (app.final_score or 0) >= 75 %}w-3/4{% elif (app.final_score or 0) >= 50 %}w-1/2{% elif (app.final_score or 0) >= 25 %}w-1/4{% else %}w-0{% endif %}"></div>
+                                </div>
+                            </div>
+                            <p class="mt-1.5 text-[10px] text-slate-500">NLP {{ "%.0f"|format(app.nlp_score or 0) }} <span class="text-slate-300">·</span> Poise {{ "%.0f"|format(app.emotion_score or 0) }} <span class="text-slate-300">·</span> Context {{ "%.0f"|format(app.contextual_score or 0) }}</p>
+                        </td>
+                        <td class="px-5 py-4">
+                            <span class="inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-semibold {% if app.status == 'shortlisted' %}border-emerald-200 bg-emerald-50/70 text-emerald-700{% elif app.status == 'rejected' %}border-rose-200 bg-rose-50/70 text-rose-700{% else %}border-slate-200 bg-slate-50 text-slate-600{% endif %}">
+                                <span class="h-1.5 w-1.5 rounded-full {% if app.status == 'shortlisted' %}bg-emerald-500{% elif app.status == 'rejected' %}bg-rose-500{% else %}bg-slate-400{% endif %}"></span>{{ app.status|replace('_', ' ')|title }}
+                            </span>
+                        </td>
+                        <td class="px-5 py-4 text-right">
+                            <button type="button" data-app='{{ {"id": app.id, "candidate_name": (app.users.name if app.users else app.candidate_id), "final_score": app.final_score, "nlp_score": app.nlp_score, "emotion_score": app.emotion_score, "contextual_score": app.contextual_score, "feedback_summary": app.feedback_summary, "transcript": app.transcript, "emotion_logs": app.emotion_logs}|tojson|forceescape }}' onclick="openScorecard(this)" class="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 shadow-sm shadow-slate-900/[0.03] transition hover:border-slate-300 hover:bg-slate-50 hover:text-slate-950" aria-label="View applicant scorecard">
+                                Scorecard <i data-lucide="arrow-up-right" class="h-3.5 w-3.5 text-slate-400"></i>
+                            </button>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% else %}
+    <div class="rounded-xl border border-dashed border-slate-300 bg-white px-6 py-16 text-center">
+        <span class="mx-auto flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-slate-50"><i data-lucide="users-round" class="h-5 w-5 text-slate-400"></i></span>
+        <p class="mt-4 text-sm font-semibold tracking-tight text-slate-800">No applicants yet</p>
+        <p class="mt-1 text-xs text-slate-500">Applicants will appear here once they apply for this role.</p>
+    </div>
+    {% endif %}
+</div>
+
+<div id="scorecard-drawer" class="fixed inset-0 z-[80] hidden" aria-hidden="true">
+    <button type="button" class="absolute inset-0 bg-slate-950/30 backdrop-blur-sm" onclick="closeScorecard()" aria-label="Close scorecard"></button>
+    <aside role="dialog" aria-modal="true" aria-labelledby="scorecard-name" class="absolute right-0 top-0 flex h-full w-full max-w-xl flex-col bg-white shadow-2xl">
+        <div class="flex items-center justify-between border-b border-slate-200 px-6 py-5">
+            <div>
+                <p id="scorecard-kicker" class="text-xs font-bold uppercase tracking-widest text-indigo-600">Candidate scorecard</p>
+                <h2 id="scorecard-name" class="mt-1 text-xl font-bold text-slate-950"></h2>
+            </div>
+            <button type="button" onclick="closeScorecard()" class="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="Close scorecard">
+                <i data-lucide="x" class="h-5 w-5"></i>
+            </button>
+        </div>
+        <div id="scorecard-body" class="flex-1 space-y-5 overflow-y-auto p-6"></div>
+        <div id="scorecard-actions" class="flex gap-3 border-t border-slate-200 bg-white px-6 py-4"></div>
+    </aside>
+</div>
+
+<script>
+let scorecardChart = null;
+
+function appendScoreMetric(container, label, value, color) {
+    const card = document.createElement('div');
+    card.className = `rounded-xl border p-4 ${color}`;
+    const name = document.createElement('p');
+    name.className = 'text-xs text-slate-500';
+    name.textContent = label;
+    const score = document.createElement('p');
+    score.className = 'mt-1 font-mono text-2xl font-bold';
+    const numericValue = Number(value || 0);
+    score.textContent = `${(Number.isFinite(numericValue) ? numericValue : 0).toFixed(1)}%`;
+    card.append(name, score);
+    container.appendChild(card);
+}
+
+function appendScoreSection(container, title, values, color, evidence = false) {
+    if (!Array.isArray(values) || !values.length) return;
+    const section = document.createElement('section');
+    const heading = document.createElement('h3');
+    heading.className = `mb-2 text-xs font-bold uppercase ${color}`;
+    heading.textContent = title;
+    section.appendChild(heading);
+    const list = document.createElement('ul');
+    list.className = 'list-disc space-y-1 pl-4 text-sm text-slate-700';
+    values.forEach(item => {
+        const entry = document.createElement('li');
+        if (evidence && item && typeof item === 'object') {
+            const tag = document.createElement('strong');
+            tag.textContent = item.tag ? `${item.tag}: ` : '';
+            entry.append(tag, document.createTextNode(item.quote || ''));
+        } else {
+            entry.textContent = typeof item === 'string'
+                ? item
+                : (item && typeof item === 'object' ? (item.quote || '') : (item == null ? '' : String(item)));
+        }
+        list.appendChild(entry);
+    });
+    section.appendChild(list);
+    container.appendChild(section);
+}
+
+function openScorecard(button) {
+    const application = JSON.parse(button.getAttribute('data-app'));
+    const feedback = application.feedback_summary || {};
+    const drawer = document.getElementById('scorecard-drawer');
+    const body = document.getElementById('scorecard-body');
+    const candidateName = application.candidate_name || application.candidate_id;
+    const parsedFinalScore = Number(application.final_score || 0);
+    const finalScore = Number.isFinite(parsedFinalScore) ? parsedFinalScore : 0;
+    document.getElementById('scorecard-name').textContent = `${candidateName} — ${finalScore.toFixed(1)}%`;
+    document.getElementById('scorecard-kicker').textContent =
+        feedback.overall_verdict || feedback.overall_recommendation || 'Candidate scorecard';
+    body.replaceChildren();
+
+    const metrics = document.createElement('div');
+    metrics.className = 'grid grid-cols-1 gap-3 sm:grid-cols-3';
+    appendScoreMetric(metrics, 'NLP', application.nlp_score, 'border-indigo-100 bg-indigo-50/60 text-indigo-700');
+    appendScoreMetric(metrics, 'Emotion & poise', application.emotion_score, 'border-emerald-100 bg-emerald-50/60 text-emerald-700');
+    appendScoreMetric(metrics, 'Context', application.contextual_score, 'border-amber-100 bg-amber-50/60 text-amber-700');
+    body.appendChild(metrics);
+
+    const summary = document.createElement('p');
+    summary.className = 'text-sm leading-6 text-slate-600';
+    summary.textContent = feedback.overall_verdict || feedback.overall_recommendation || 'No overall assessment available.';
+    body.appendChild(summary);
+    appendScoreSection(body, 'Strengths', feedback.strengths, 'text-emerald-800');
+    appendScoreSection(body, 'Areas to improve', feedback.areas_for_improvement || feedback.weaknesses, 'text-amber-800');
+    appendScoreSection(body, 'Evidence quotes', feedback.evidence_quotes, 'text-indigo-700', true);
+
+    const chartSection = document.createElement('section');
+    chartSection.className = 'rounded-xl border border-slate-200 p-4';
+    const chartTitle = document.createElement('h3');
+    chartTitle.className = 'mb-3 text-xs font-bold uppercase text-slate-700';
+    chartTitle.textContent = 'Engagement timeline';
+    const canvas = document.createElement('canvas');
+    canvas.height = 130;
+    chartSection.append(chartTitle, canvas);
+    body.appendChild(chartSection);
+
+    const transcript = Array.isArray(application.transcript) ? application.transcript : [];
+    if (transcript.length) {
+        const transcriptSection = document.createElement('section');
+        transcriptSection.className = 'space-y-2';
+        const transcriptTitle = document.createElement('h3');
+        transcriptTitle.className = 'mb-3 text-xs font-bold uppercase text-slate-700';
+        transcriptTitle.textContent = 'Full Q&A transcript';
+        transcriptSection.appendChild(transcriptTitle);
+        transcript.forEach((turn, index) => {
+            const card = document.createElement('div');
+            card.className = 'rounded-xl border border-slate-200 px-4 py-3 text-sm';
+            const question = document.createElement('p');
+            question.textContent = `Question ${turn.question_count || index + 1}: ${turn.next_question || ''}`;
+            const answer = document.createElement('p');
+            answer.className = 'mt-2 text-slate-600';
+            answer.textContent = `Answer: ${turn.answer || ''}`;
+            const note = document.createElement('p');
+            note.className = 'mt-2 text-xs text-slate-500';
+            note.textContent = turn.evaluation_note || '';
+            card.append(question, answer, note);
+            transcriptSection.appendChild(card);
+        });
+        body.appendChild(transcriptSection);
+    }
+
+    const logs = Array.isArray(application.emotion_logs) ? application.emotion_logs : [];
+    const values = logs.map(log => Number(log.emotion_score || log.frame_score || 70));
+    if (scorecardChart) scorecardChart.destroy();
+    scorecardChart = new Chart(canvas, {
+        type: 'line',
+        data: {
+            labels: values.length ? values.map((_, index) => index + 1) : ['No readings'],
+            datasets: [{
+                data: values.length ? values : [70],
+                borderColor: '#4f46e5',
+                backgroundColor: 'rgba(79,70,229,.08)',
+                fill: true,
+                tension: .35,
+                pointRadius: 2
+            }]
+        },
+        options: {
+            responsive: true,
+            plugins: { legend: { display: false } },
+            scales: {
+                y: { min: 0, max: 100, ticks: { font: { size: 10 } }, grid: { color: '#f1f5f9' } },
+                x: { ticks: { font: { size: 10 } }, grid: { display: false } }
+            }
+        }
+    });
+
+    drawer.classList.remove('hidden');
+    drawer.setAttribute('aria-hidden', 'false');
+    document.body.classList.add('overflow-hidden');
+    const actions = document.getElementById('scorecard-actions');
+    actions.replaceChildren();
+    [
+        { status: 'shortlisted', label: 'Shortlist candidate', style: 'bg-emerald-600 hover:bg-emerald-700' },
+        { status: 'rejected', label: 'Reject candidate', style: 'bg-rose-600 hover:bg-rose-700' }
+    ].forEach(action => {
+        const form = document.createElement('form');
+        form.className = 'flex-1';
+        form.method = 'POST';
+        form.action = `/hr/application/${encodeURIComponent(application.id)}/status`;
+        const status = document.createElement('input');
+        status.type = 'hidden';
+        status.name = 'status';
+        status.value = action.status;
+        const button = document.createElement('button');
+        button.type = 'submit';
+        button.className = `w-full rounded-xl py-3 text-sm font-bold text-white ${action.style}`;
+        button.textContent = action.label;
+        form.append(status, button);
+        actions.appendChild(form);
+    });
+    lucide.createIcons();
+}
+
+function closeScorecard() {
+    const drawer = document.getElementById('scorecard-drawer');
+    drawer.classList.add('hidden');
+    drawer.setAttribute('aria-hidden', 'true');
+    document.body.classList.remove('overflow-hidden');
+    if (scorecardChart) {
+        scorecardChart.destroy();
+        scorecardChart = null;
+    }
+}
+
+document.addEventListener('keydown', event => {
+    if (event.key === 'Escape') closeScorecard();
+});
+</script>
+{% endblock %}

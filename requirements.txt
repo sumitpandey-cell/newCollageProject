@@ -1,0 +1,21 @@
+# Core Web Framework & Environment
+Flask==3.1.0
+python-dotenv==1.0.1
+
+# Supabase & HTTP Client
+supabase
+httpx
+
+# PDF & Document Parsing
+pypdf==5.1.0
+python-docx==1.1.2
+
+# Google Gemini SDK
+google-genai
+
+# Facial Emotion Analysis & Image Processing
+deepface
+opencv-python-headless
+tf-keras
+numpy
+Pillow

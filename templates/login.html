@@ -1,0 +1,148 @@
+{% extends "base.html" %}
+{% block title %}Login / Register - Arjunai{% endblock %}
+
+{% block content %}
+<div class="grid min-h-[calc(100vh-64px)] lg:grid-cols-2">
+    <div class="flex items-center justify-center px-6 py-10 sm:px-12">
+        <div class="w-full max-w-md">
+            <div class="mb-8">
+                <p class="mb-3 text-xs font-bold uppercase tracking-[0.24em] text-indigo-600">Virtual interviews</p>
+                <h1 class="text-3xl font-bold text-slate-950">Welcome to Arjunai</h1>
+                <p class="mt-2 text-sm text-slate-500">Sign in or create an account to continue.</p>
+            </div>
+            <div class="mb-6 grid grid-cols-2 rounded-xl bg-slate-100 p-1">
+                <button type="button" id="tab-login" onclick="switchTab('login')" class="rounded-lg bg-white px-4 py-2.5 text-sm font-semibold text-indigo-600 shadow-sm">Sign in</button>
+                <button type="button" id="tab-register" onclick="switchTab('register')" class="rounded-lg px-4 py-2.5 text-sm font-semibold text-slate-500">Create account</button>
+            </div>
+    <form id="form-login" action="/login" method="POST" class="space-y-5">
+        <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">Email</label>
+            <input type="email" name="email" required
+                class="mt-1.5 w-full rounded-xl border border-slate-300 px-4 py-3 text-sm focus:border-indigo-500 focus:outline-none focus:ring-4 focus:ring-indigo-100">
+        </div>
+        <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">Password</label>
+            <input type="password" name="password" required
+                class="mt-1.5 w-full rounded-xl border border-slate-300 px-4 py-3 text-sm focus:border-indigo-500 focus:outline-none focus:ring-4 focus:ring-indigo-100">
+        </div>
+        <button type="submit"
+            class="w-full rounded-xl bg-indigo-600 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-200 transition hover:bg-indigo-700">
+            Continue
+        </button>
+    </form>
+
+    <form id="form-register" action="/register" method="POST" enctype="multipart/form-data" class="hidden space-y-4">
+        <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">Full Name</label>
+            <input type="text" name="name" required
+                class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500">
+        </div>
+        <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">Email</label>
+            <input type="email" name="email" required
+                class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500">
+        </div>
+        <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">Password</label>
+            <input type="password" name="password" required
+                class="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500">
+        </div>
+        <div>
+            <label class="block text-sm font-medium text-slate-700 mb-1">Role</label>
+            <input type="hidden" id="register-role" name="role" value="candidate">
+            <div class="grid grid-cols-2 rounded-xl bg-slate-100 p-1">
+                <button type="button" id="role-candidate" onclick="setRole('candidate')" class="rounded-lg bg-white px-3 py-2.5 text-sm font-semibold text-indigo-600 shadow-sm">I'm a Candidate</button>
+                <button type="button" id="role-hr" onclick="setRole('hr')" class="rounded-lg px-3 py-2.5 text-sm font-semibold text-slate-500">I'm Hiring</button>
+            </div>
+        </div>
+        <div id="resume-upload-group">
+            <label class="block text-sm font-medium text-slate-700 mb-1">Upload Resume (PDF or DOCX)</label>
+            <input type="file" id="register-resume" name="resume" accept=".pdf,.docx,.txt"
+                class="block w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100">
+        </div>
+        <button type="submit"
+            class="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-lg transition">
+            Create Account
+        </button>
+    </form>
+        </div>
+    </div>
+    <div class="hidden overflow-hidden bg-gradient-to-br from-slate-950 via-indigo-950 to-slate-900 lg:flex lg:items-center lg:justify-center lg:p-12">
+        <div class="w-full max-w-lg">
+            <div class="relative rounded-3xl border border-white/10 bg-white/[0.07] p-5 shadow-2xl backdrop-blur-xl">
+                <div class="mb-6 flex items-center justify-between">
+                    <div>
+                        <p class="text-xs font-semibold uppercase tracking-widest text-indigo-300">AI Scorecard</p>
+                        <p class="mt-1 text-2xl font-bold text-white">Strong candidate</p>
+                    </div>
+                    <span class="rounded-full bg-emerald-400/15 px-3 py-1 text-xs font-bold text-emerald-300">92% match</span>
+                </div>
+                <div class="grid grid-cols-3 gap-3">
+                    <div class="rounded-2xl border border-white/10 bg-slate-950/40 p-4"><p class="text-xs text-slate-400">NLP</p><p class="mt-2 font-mono text-xl font-bold text-white">88</p></div>
+                    <div class="rounded-2xl border border-white/10 bg-slate-950/40 p-4"><p class="text-xs text-slate-400">Poise</p><p class="mt-2 font-mono text-xl font-bold text-white">91</p></div>
+                    <div class="rounded-2xl border border-white/10 bg-slate-950/40 p-4"><p class="text-xs text-slate-400">Context</p><p class="mt-2 font-mono text-xl font-bold text-white">86</p></div>
+                </div>
+                <div class="mt-4 h-2 overflow-hidden rounded-full bg-slate-800"><div class="h-full w-[89%] rounded-full bg-gradient-to-r from-indigo-500 to-emerald-400"></div></div>
+            </div>
+            <div class="mt-6 grid grid-cols-2 gap-3">
+                <div class="rounded-2xl border border-white/10 bg-white/[0.05] p-4 text-sm text-slate-200"><i data-lucide="brain-circuit" class="mb-3 h-5 w-5 text-indigo-300"></i><b class="block">Adaptive NLP</b><span class="mt-1 block text-xs text-slate-400">Questions that adjust to each answer.</span></div>
+                <div class="rounded-2xl border border-white/10 bg-white/[0.05] p-4 text-sm text-slate-200"><i data-lucide="scan-face" class="mb-3 h-5 w-5 text-emerald-300"></i><b class="block">Multimodal analysis</b><span class="mt-1 block text-xs text-slate-400">Voice, text, and engagement signals.</span></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Loading UI Overlay while parsing resume -->
+<div id="loading-overlay" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 hidden flex items-center justify-center">
+    <div class="bg-white rounded-2xl p-6 max-w-sm w-full mx-4 text-center shadow-xl space-y-3">
+        <div class="w-10 h-10 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin mx-auto"></div>
+        <h3 class="text-base font-semibold text-slate-900">Parsing Your Resume...</h3>
+        <p class="text-xs text-slate-500">Please wait while we extract your resume details and set up your account.</p>
+    </div>
+</div>
+
+<script>
+function toggleResumeUpload() {
+    const role = document.getElementById('register-role').value;
+    const group = document.getElementById('resume-upload-group');
+    if (role === 'candidate') {
+        group.classList.remove('hidden');
+    } else {
+        group.classList.add('hidden');
+    }
+}
+
+function setRole(role) {
+    document.getElementById('register-role').value = role;
+    const candidate = document.getElementById('role-candidate');
+    const hr = document.getElementById('role-hr');
+    const active = 'rounded-lg bg-white px-3 py-2.5 text-sm font-semibold text-indigo-600 shadow-sm';
+    const inactive = 'rounded-lg px-3 py-2.5 text-sm font-semibold text-slate-500';
+    candidate.className = role === 'candidate' ? active : inactive;
+    hr.className = role === 'hr' ? active : inactive;
+    toggleResumeUpload();
+}
+
+document.getElementById('form-register').addEventListener('submit', function () {
+    document.getElementById('loading-overlay').classList.remove('hidden');
+});
+function switchTab(tab) {
+    const loginForm = document.getElementById('form-login');
+    const regForm = document.getElementById('form-register');
+    const tabLogin = document.getElementById('tab-login');
+    const tabReg = document.getElementById('tab-register');
+
+    if (tab === 'login') {
+        loginForm.classList.remove('hidden');
+        regForm.classList.add('hidden');
+        tabLogin.className = 'rounded-lg bg-white px-4 py-2.5 text-sm font-semibold text-indigo-600 shadow-sm';
+        tabReg.className = 'rounded-lg px-4 py-2.5 text-sm font-semibold text-slate-500';
+    } else {
+        regForm.classList.remove('hidden');
+        loginForm.classList.add('hidden');
+        tabReg.className = 'rounded-lg bg-white px-4 py-2.5 text-sm font-semibold text-indigo-600 shadow-sm';
+        tabLogin.className = 'rounded-lg px-4 py-2.5 text-sm font-semibold text-slate-500';
+    }
+}
+</script>
+{% endblock %}
