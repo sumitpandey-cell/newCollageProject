@@ -9,8 +9,8 @@
    docker compose up --build
    ```
 
-3. Open `http://localhost:5000`. The app uses port `5001` for the live interview WebSocket bridge; both ports must be reachable by the browser.
+3. Open `http://localhost:5000`. The live interview WebSocket is served by Flask on the same port.
 
-Production runs Flask through Gunicorn with one threaded worker so the in-process WebSocket bridge has a single listener. `/health` responds with HTTP 200 to GET and HEAD requests and is excluded from WebSocket startup. Configure Render's health check path as `/health`.
+Production runs Flask through Gunicorn with one threaded worker. `/health` responds with HTTP 200 to GET and HEAD requests. Configure Render's health check path as `/health`; WebSocket traffic is served on the same port as the Flask app.
 
 The Compose setup does not copy `.env` into the image. DeepFace model downloads are persisted in the `deepface_models` volume. Apply `schema.sql` to your Supabase project before using the app.

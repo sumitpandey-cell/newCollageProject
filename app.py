@@ -18,6 +18,7 @@ from flask import (
     session,
     url_for,
 )
+from flask_sock import Sock
 from pypdf import PdfReader
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -32,7 +33,10 @@ from services.gemini_service import (
     match_resume,
     run_adaptive_interview_turn,
 )
-from services.live_voice_service import run_live_voice_turn, start_ws_server
+from services.live_voice_service import (
+    run_live_voice_turn,
+    run_live_voice_websocket,
+)
 from services.supabase_client import (
     create_application,
     create_job,
@@ -60,20 +64,12 @@ app = Flask(__name__, static_folder="public", static_url_path="")
 app.secret_key = os.getenv("FLASK_SECRET_KEY", "dev-secret-key-change-me")
 FLASK_HOST = os.getenv("FLASK_HOST", "127.0.0.1")
 FLASK_PORT = int(os.getenv("FLASK_PORT", "5000"))
-LIVE_VOICE_WS_HOST = os.getenv("LIVE_VOICE_WS_HOST", "127.0.0.1")
-LIVE_VOICE_WS_PORT = int(os.getenv("LIVE_VOICE_WS_PORT", "5001"))
+sock = Sock(app)
 
 
 @app.route("/health", methods=["GET", "HEAD"])
 def health():
     return "", 200
-
-
-@app.before_request
-def ensure_ws_server():
-    """Ensure the Gemini Live WebSocket bridge is running regardless of how Flask was launched."""
-    if request.endpoint != "health":
-        start_ws_server(host=LIVE_VOICE_WS_HOST, port=LIVE_VOICE_WS_PORT)
 
 
 def login_required(role: str | None = None):
@@ -675,6 +671,11 @@ def live_voice_test_page():
     return render_template("live_voice_test.html")
 
 
+@sock.route("/live-voice")
+def live_voice_socket(websocket):
+    run_live_voice_websocket(websocket)
+
+
 @app.route("/api/live-voice-test", methods=["POST"])
 def api_live_voice_test():
     """Experimental endpoint to test Gemini Live API voice-to-voice & live transcription."""
@@ -693,8 +694,6 @@ def api_live_voice_test():
 
 
 if __name__ == "__main__":
-    if os.environ.get("WERKZEUG_RUN_MAIN") == "true" or not app.debug:
-        start_ws_server(host=LIVE_VOICE_WS_HOST, port=LIVE_VOICE_WS_PORT)
     app.run(
         host=FLASK_HOST,
         port=FLASK_PORT,

@@ -26,6 +26,6 @@ COPY --chown=app:app public ./public
 
 USER app
 
-EXPOSE 5000 5001
+EXPOSE 5000
 
 CMD ["sh", "-c", "exec gunicorn --bind 0.0.0.0:${PORT:-${FLASK_PORT:-5000}} --worker-class gthread --workers 1 --threads 8 app:app"]

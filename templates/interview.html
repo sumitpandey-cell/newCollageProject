@@ -176,10 +176,8 @@ function saveLocalTranscript() {
 
 function connectLiveSocket() {
     return new Promise((resolve, reject) => {
-        const host = window.location.hostname || '127.0.0.1';
-        const wsHost = host === 'localhost' ? '127.0.0.1' : host;
         const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-        const socket = new WebSocket(`${wsProtocol}//${wsHost}:5001/?application_id=${APPLICATION_ID}`);
+        const socket = new WebSocket(`${wsProtocol}//${window.location.host}/live-voice?application_id=${APPLICATION_ID}`);
         socket.binaryType = 'arraybuffer';
         socket.onopen = () => resolve(socket);
         socket.onerror = () => reject(new Error('Could not connect to the Gemini Live session.'));

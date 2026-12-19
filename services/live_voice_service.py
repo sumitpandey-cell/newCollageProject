@@ -6,16 +6,15 @@ import io
 import json
 import logging
 import os
-import threading
 import wave
 from typing import Any, Optional
 from urllib.parse import parse_qs, urlparse
 
 import httpx
-import websockets
 from dotenv import load_dotenv
 from google import genai
 from google.genai import types
+from simple_websocket import ConnectionClosed
 
 from services.emotion_service import smooth_emotion_scores
 from services.gemini_service import calculate_final_score, generate_feedback_summary
@@ -35,7 +34,23 @@ _LIVE_INTERVIEW_SYSTEM_INSTRUCTION = (
     "No invented gaps or multipart questions. On the final turn, thank the candidate and end "
     "without a question."
 )
-_ws_started = False
+
+
+class _AsyncWebSocketAdapter:
+    def __init__(self, websocket: Any):
+        self._websocket = websocket
+
+    def __aiter__(self) -> "_AsyncWebSocketAdapter":
+        return self
+
+    async def __anext__(self) -> str | bytes:
+        message = await asyncio.to_thread(self._websocket.receive)
+        if message is None:
+            raise StopAsyncIteration
+        return message
+
+    async def send(self, message: str | bytes) -> None:
+        await asyncio.to_thread(self._websocket.send, message)
 
 
 async def _persist_application_update(
@@ -228,7 +243,7 @@ async def _handle_interview_ws(websocket: Any) -> None:
                             await gemini_session.send_realtime_input(audio_stream_end=True)
                         elif msg_type == "text" and data.get("text"):
                             await gemini_session.send_realtime_input(text=data["text"])
-            except websockets.exceptions.ConnectionClosed:
+            except ConnectionClosed:
                 pass
 
         async def gemini_to_browser() -> None:
@@ -366,26 +381,12 @@ async def _handle_interview_ws(websocket: Any) -> None:
                                 "is_complete": is_complete,
                                 "transcript_entry": transcript_entry,
                             }))
-            except websockets.exceptions.ConnectionClosed:
+            except ConnectionClosed:
                 pass
 
         await asyncio.gather(browser_to_gemini(), gemini_to_browser())
 
 
-def start_ws_server(host: str = "127.0.0.1", port: int = 5001) -> None:
-    """Start the WebSocket streaming bridge in a background daemon thread."""
-    global _ws_started
-    if _ws_started:
-        return
-    _ws_started = True
-
-    def _run() -> None:
-        async def _serve() -> None:
-            async with websockets.serve(_handle_interview_ws, host, port):
-                print(f"[WS] Gemini Live streaming server listening on ws://{host}:{port}")
-                await asyncio.Future()  # run forever
-
-        asyncio.run(_serve())
-
-    thread = threading.Thread(target=_run, daemon=True)
-    thread.start()
+def run_live_voice_websocket(websocket: Any) -> None:
+    """Run one browser WebSocket session on Flask's serving thread."""
+    asyncio.run(_handle_interview_ws(_AsyncWebSocketAdapter(websocket)))
